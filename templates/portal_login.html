@@ -3,37 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DSATM Campus Portal // MFA Login &amp; Register</title>
+  <title>DSATM Campus Portal // Zero-Trust MFA &amp; Deception Gate</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4 font-sans">
   <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
     <div class="border-b border-slate-800 pb-3">
-      <div class="text-xs font-bold uppercase tracking-wider text-cyan-400">Protected by CYBRION Active SOC + TOTP MFA</div>
+      <div class="text-xs font-bold uppercase tracking-wider text-cyan-400">CYBRION Zero-Trust + Behavioral Biometrics</div>
       <h1 class="text-xl font-bold text-white mt-1">DSATM Faculty &amp; Student Portal</h1>
       <p class="text-xs text-slate-400 mt-1">Client IP: <span class="font-mono text-slate-200">{{ client_ip }}</span></p>
     </div>
 
     {% if blocked %}
-      <div class="p-4 rounded-xl bg-rose-500/15 border border-rose-500 text-rose-200 space-y-2">
-        <div class="text-sm font-bold text-rose-400">403 FORBIDDEN — IP QUARANTINED</div>
+      <div class="p-4 rounded-xl bg-rose-500/15 border border-rose-500 text-rose-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-bold text-rose-400">403 QUARANTINED — DECEPTION TARPIT</span>
+          <span class="px-2 py-0.5 rounded bg-rose-500/20 text-[10px] font-mono text-rose-300">+2.0s DELAY</span>
+        </div>
         <p class="text-xs leading-relaxed">
-          CYBRION SOC detected brute-force or MFA bypass attempts from <span class="font-mono font-bold">{{ client_ip }}</span> and automatically revoked portal access.
+          CYBRION trapped <span class="font-mono font-bold">{{ client_ip }}</span> in an active deception tarpit ({{ tarpit_wasted or '2.0' }}s attacker compute wasted).
         </p>
+        <div class="p-3 rounded-lg bg-slate-950 border border-amber-500/40 space-y-2">
+          <div class="text-[11px] font-bold text-amber-400 uppercase">Honeypot Decoy Lure Served to Attacker:</div>
+          <a href="/canary-beacon/DSATM-TRAP-01" target="_blank"
+             class="block text-center bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-200 py-2 rounded-lg text-xs font-mono">
+            Download decoy_exam_records_2026.csv (Canary Beacon)
+          </a>
+        </div>
       </div>
 
     {% elif success and not totp_setup %}
-      <!-- Authenticated Portal Home View -->
       <div class="p-4 rounded-xl bg-emerald-500/15 border border-emerald-500 text-emerald-200 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Active MFA Session</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Active Zero-Trust Session</span>
           <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-[11px] font-mono text-emerald-300">HTTP 200 OK</span>
         </div>
         <div class="text-sm font-semibold text-white">{{ success }}</div>
         <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-xs space-y-1.5 text-slate-300">
-          <div><span class="text-slate-400">Portal Access:</span> Student &amp; Faculty Academic Records</div>
-          <div><span class="text-slate-400">Zero-Trust Status:</span> TOTP Hardware Token Verified</div>
-          <div><span class="text-slate-400">SOC Telemetry:</span> Login event logged to CYBRION Dashboard</div>
+          <div><span class="text-slate-400">Behavioral Biometrics:</span> Natural Human Typing Cadence</div>
+          <div><span class="text-slate-400">MFA Factor:</span> RFC 6238 Hardware TOTP Verified</div>
+          <div><span class="text-slate-400">SOC Telemetry:</span> Live event streamed to CYBRION</div>
         </div>
         <div class="flex gap-2 pt-1">
           <a href="/" class="flex-1 text-center bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold py-2 rounded-lg text-xs">
@@ -46,7 +55,6 @@
       </div>
 
     {% else %}
-      <!-- Mode Toggle Tabs -->
       <div class="grid grid-cols-2 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs font-semibold">
         <button type="button" id="tabLoginBtn" onclick="switchTab('login')" class="py-2 rounded-md bg-cyan-500 text-slate-950">
           Sign In (MFA)
@@ -83,9 +91,10 @@
         </div>
       {% endif %}
 
-      <!-- Login Form -->
-      <form id="loginForm" method="POST" action="/portal-login" class="space-y-4">
+      <form id="loginForm" method="POST" action="/portal-login" onsubmit="attachTelemetry('login')" class="space-y-4">
         <input type="hidden" name="action" value="login" />
+        <input type="hidden" name="submit_ms" id="loginSubmitMs" value="1500" />
+        <input type="hidden" name="keystrokes" id="loginKeystrokes" value="0" />
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1">Username</label>
           <input type="text" name="username" required placeholder="Enter registered username"
@@ -106,9 +115,10 @@
         </button>
       </form>
 
-      <!-- Register Form -->
-      <form id="registerForm" method="POST" action="/portal-login" class="space-y-4 hidden">
+      <form id="registerForm" method="POST" action="/portal-login" onsubmit="attachTelemetry('register')" class="space-y-4 hidden">
         <input type="hidden" name="action" value="register" />
+        <input type="hidden" name="submit_ms" id="regSubmitMs" value="1500" />
+        <input type="hidden" name="keystrokes" id="regKeystrokes" value="0" />
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1">Choose Username</label>
           <input type="text" name="username" required placeholder="e.g., smruti_sec"
@@ -127,13 +137,27 @@
   </div>
 
   <script>
+    const pageLoadTs = Date.now();
+    let keystrokeCount = 0;
+    document.addEventListener("keydown", () => { keystrokeCount++; });
+
+    function attachTelemetry(mode) {
+      const elapsed = Date.now() - pageLoadTs;
+      if (mode === "login") {
+        document.getElementById("loginSubmitMs").value = elapsed;
+        document.getElementById("loginKeystrokes").value = keystrokeCount;
+      } else {
+        document.getElementById("regSubmitMs").value = elapsed;
+        document.getElementById("regKeystrokes").value = keystrokeCount;
+      }
+    }
+
     function switchTab(tab) {
       const loginForm = document.getElementById("loginForm");
       const regForm = document.getElementById("registerForm");
       const tabLoginBtn = document.getElementById("tabLoginBtn");
       const tabRegBtn = document.getElementById("tabRegBtn");
       if (!loginForm) return;
-
       if (tab === "register") {
         loginForm.classList.add("hidden");
         regForm.classList.remove("hidden");
