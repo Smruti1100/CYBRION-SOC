@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CYBRION // Live SOC Triage &amp; Active Defense</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-6 font-sans">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <!-- Top Header -->
+    <div class="flex flex-wrap justify-between items-center border-b border-slate-800 pb-4 gap-3">
+      <div>
+        <h1 class="text-2xl font-bold text-cyan-400">CYBRION // Real-Time SOC Triage &amp; Active Defense</h1>
+        <p class="text-sm text-slate-400">TOTP MFA Gate, Canary Honeypot Traps, MITRE ATT&amp;CK Mapping &amp; Automated IP Quarantine</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="shieldBtn" onclick="toggleShield()" class="bg-emerald-500/20 border border-emerald-500 text-emerald-300 font-semibold px-3.5 py-2 rounded-lg text-xs">
+          Auto-Quarantine Shield: ON
+        </button>
+        <button id="liveBtn" onclick="toggleLiveMonitor()" class="bg-rose-600 hover:bg-rose-500 text-white font-semibold px-3.5 py-2 rounded-lg text-xs">
+          Start Live Portal Monitor
+        </button>
+        <button onclick="triggerSimBurst()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-3.5 py-2 rounded-lg text-xs">
+          Simulate Live Attack Burst
+        </button>
+        <button onclick="loadSample()" class="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-3.5 py-2 rounded-lg text-xs">
+          Load Historical Attack Log
+        </button>
+      </div>
+    </div>
+
+    <!-- Canary Honeypot Status Strip -->
+    <div class="bg-slate-900/80 border border-purple-500/30 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold">CANARY DECOYS ARMED</span>
+        <span class="text-slate-300">1-strike instant IP quarantine if probed:</span>
+        <code class="text-cyan-300 font-mono">{{ canary_list | join(', ') }}</code>
+      </div>
+      <span class="text-slate-400">Zero-trust deception defense</span>
+    </div>
+
+    <!-- Live Target Portal Banner -->
+    <div id="liveBanner" class="hidden p-4 rounded-xl border border-rose-500/40 bg-rose-500/10 flex flex-wrap justify-between items-center gap-4">
+      <div class="flex items-center gap-4">
+        <div class="bg-white p-2 rounded-lg shrink-0">
+          <img id="portalQrImg" alt="Portal Login QR" width="96" height="96" class="block" />
+        </div>
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-rose-400">Live Target Portal Active — Scan or Open on Phone</div>
+          <a id="portalUrlLink" href="/portal-login" target="_blank" class="font-mono text-sm text-cyan-300 underline mt-0.5 inline-block"></a>
+          <p class="text-xs text-slate-300 mt-1">Register an account with Authenticator OTP, or try logging in as <code class="text-rose-300">admin</code> / <code class="text-rose-300">examcell</code> to trip the 1-strike canary trap.</p>
+        </div>
+      </div>
+      <button onclick="resetLive()" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-xs text-slate-200 border border-slate-700">
+        Reset Live Stream &amp; Unblock All
+      </button>
+    </div>
+
+    <!-- Raw Log Stream Console -->
+    <div class="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-2">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Telemetry Stream (Live Portal Events or Pasted Auth Logs)</span>
+        <div class="flex flex-wrap gap-2">
+          <label class="bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded text-xs font-semibold cursor-pointer text-slate-200">
+            Upload .log / .txt
+            <input type="file" id="logFileInput" accept=".log,.txt" class="hidden" onchange="uploadLogFile(this)" />
+          </label>
+          <button onclick="downloadForensicJson()" id="forensicBtn" disabled class="bg-slate-800 enabled:hover:bg-purple-600 enabled:text-white disabled:opacity-40 px-3 py-1 rounded text-xs font-semibold">
+            Export Forensic JSON (SHA-256)
+          </button>
+          <button onclick="downloadScript()" id="exportBtn" disabled class="bg-slate-800 enabled:hover:bg-cyan-600 enabled:text-white disabled:opacity-40 px-3 py-1 rounded text-xs font-semibold">
+            Export block_attackers.sh
+          </button>
+          <button onclick="analyzeTextarea()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1 rounded text-xs">
+            Analyze Buffer
+          </button>
+        </div>
+      </div>
+      <textarea id="rawLogInput" rows="4" placeholder="Live portal login events appear here automatically when Live Monitor is active, or paste SSH/Web logs..."
+                class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 font-mono text-xs text-slate-300 focus:outline-none focus:border-cyan-500"></textarea>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div class="bg-slate-900 p-4 rounded-xl border border-slate-800"><div class="text-xs text-slate-400">PARSED EVENTS</div><div id="kTotal" class="text-2xl font-bold mt-1">0</div></div>
+      <div class="bg-slate-900 p-4 rounded-xl border border-slate-800"><div class="text-xs text-slate-400">FAILED LOGINS</div><div id="kFailed" class="text-2xl font-bold text-amber-400 mt-1">0</div></div>
+      <div class="bg-slate-900 p-4 rounded-xl border border-slate-800"><div class="text-xs text-slate-400">FLAGGED IPs</div><div id="kFlagged" class="text-2xl font-bold text-orange-400 mt-1">0</div></div>
+      <div class="bg-slate-900 p-4 rounded-xl border border-slate-800"><div class="text-xs text-slate-400">CRITICAL BREACHES</div><div id="kCrit" class="text-2xl font-bold text-rose-500 mt-1">0</div></div>
+      <div class="bg-slate-900 p-4 rounded-xl border border-slate-800"><div class="text-xs text-slate-400">AUTO-QUARANTINED</div><div id="kBlocked" class="text-2xl font-bold text-cyan-400 mt-1">0</div></div>
+    </div>
+
+    <!-- Chart -->
+    <div class="bg-slate-900 p-4 rounded-xl border border-slate-800">
+      <h2 class="text-sm font-semibold text-slate-300 mb-2">Failed Authentication Burst Timeline</h2>
+      <canvas id="attackChart" height="75"></canvas>
+    </div>
+
+    <!-- Incidents Table -->
+    <div class="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
+      <div class="p-4 border-b border-slate-800 font-semibold text-slate-200">Detected Threat Actors, MITRE ATT&amp;CK Mapping &amp; Quarantine Status</div>
+      <div id="incidentList" class="divide-y divide-slate-800 p-4 text-sm text-slate-400">
+        Click "Start Live Portal Monitor" to test live from a phone, or "Simulate Live Attack Burst".
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SAMPLE_LOG = {{ sample_log | tojson }};
+    let chart = null;
+    let pollTimer = null;
+    let latestIncidents = [];
+
+    function startMonitoringIfStopped() {
+      if (!pollTimer) {
+        toggleLiveMonitor();
+      }
+    }
+
+    function toggleLiveMonitor() {
+      const btn = document.getElementById("liveBtn");
+      const banner = document.getElementById("liveBanner");
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        btn.innerText = "Start Live Portal Monitor";
+        banner.classList.add("hidden");
+        return;
+      }
+      const targetUrl = `${window.location.origin}/portal-login`;
+      const linkEl = document.getElementById("portalUrlLink");
+      linkEl.innerText = targetUrl;
+      linkEl.href = targetUrl;
+      document.getElementById("portalQrImg").src =
+        `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(targetUrl)}`;
+
+      banner.classList.remove("hidden");
+      btn.innerText = "Live Monitoring (ON)...";
+      fetchLiveFeed();
+      pollTimer = setInterval(fetchLiveFeed, 1500);
+    }
+
+    async function triggerSimBurst() {
+      startMonitoringIfStopped();
+      await fetch("/simulate-attack", { method: "POST" });
+      fetchLiveFeed();
+    }
+
+    async function fetchLiveFeed() {
+      const res = await fetch("/live-feed");
+      const data = await res.json();
+      document.getElementById("rawLogInput").value = data.raw_log || "";
+      render(data);
+    }
+
+    async function toggleShield() {
+      const res = await fetch("/toggle-shield", { method: "POST" });
+      const data = await res.json();
+      const btn = document.getElementById("shieldBtn");
+      btn.innerText = `Auto-Quarantine Shield: ${data.auto_shield ? "ON" : "OFF"}`;
+      if (pollTimer) fetchLiveFeed();
+    }
+
+    async function resetLive() {
+      await fetch("/reset-live", { method: "POST" });
+      document.getElementById("rawLogInput").value = "";
+      fetchLiveFeed();
+    }
+
+    function loadSample() {
+      if (pollTimer) toggleLiveMonitor();
+      document.getElementById("rawLogInput").value = SAMPLE_LOG;
+      analyzeTextarea();
+    }
+
+    async function analyzeTextarea() {
+      const raw_log = document.getElementById("rawLogInput").value;
+      const res = await fetch("/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raw_log }),
+      });
+      render(await res.json());
+    }
+
+    async function uploadLogFile(input) {
+      if (!input.files.length) return;
+      if (pollTimer) toggleLiveMonitor();
+      const formData = new FormData();
+      formData.append("file", input.files[0]);
+      const res = await fetch("/analyze", { method: "POST", body: formData });
+      const data = await res.json();
+      document.getElementById("rawLogInput").value = data.raw_log || "";
+      render(data);
+      input.value = "";
+    }
+
+    async function downloadScript() {
+      if (!latestIncidents.length) return;
+      const res = await fetch("/export-remediation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ incidents: latestIncidents }),
+      });
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "block_attackers.sh";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function downloadForensicJson() {
+      if (!latestIncidents.length) return;
+      const raw_log = document.getElementById("rawLogInput").value;
+      const res = await fetch("/export-forensic-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ incidents: latestIncidents, raw_log }),
+      });
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "cybrion_forensic_report.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function render(data) {
+      latestIncidents = data.incidents || [];
+      document.getElementById("exportBtn").disabled = latestIncidents.length === 0;
+      document.getElementById("forensicBtn").disabled = latestIncidents.length === 0;
+
+      document.getElementById("kTotal").innerText = data.summary.total_events;
+      document.getElementById("kFailed").innerText = data.summary.total_failed;
+      document.getElementById("kFlagged").innerText = data.summary.flagged_ips;
+      document.getElementById("kCrit").innerText = data.summary.critical_count;
+      document.getElementById("kBlocked").innerText = data.summary.quarantined_count;
+
+      const ctx = document.getElementById("attackChart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: data.timeline.labels,
+          datasets: [{ label: "Failed Attempts / Min", data: data.timeline.counts, backgroundColor: "#f43f5e", borderRadius: 4 }],
+        },
+        options: {
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+            y: { beginAtZero: true, ticks: { color: "#94a3b8", stepSize: 1 }, grid: { color: "#1e293b" } },
+          },
+        },
+      });
+
+      const list = document.getElementById("incidentList");
+      if (!latestIncidents.length) {
+        list.innerHTML = "<div class='text-emerald-400'>Monitoring active — zero brute-force or anomalous activity detected yet.</div>";
+        return;
+      }
+
+      list.innerHTML = latestIncidents
+        .map(
+          (i) => `
+        <div class="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-xs font-bold ${
+                i.severity === "CRITICAL" ? "bg-rose-500/20 text-rose-400" : "bg-amber-500/20 text-amber-300"
+              }">${i.severity} (${i.risk_score}/100)</span>
+              <span class="font-mono font-bold text-white">${i.ip}</span>
+              ${i.quarantined ? '<span class="px-2 py-0.5 rounded text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">QUARANTINED (403 BLOCKED)</span>' : ""}
+              ${i.mitre.map((t) => `<span class="px-2 py-0.5 rounded text-[11px] bg-slate-800 text-purple-300">${t}</span>`).join("")}
+            </div>
+            <div class="text-slate-300">${i.reasons.join(" • ")}</div>
+            <div class="text-xs text-slate-400">Targeted users: ${i.targeted_users.join(", ")} | Failed: ${i.failed}, Accepted: ${i.accepted}</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <code class="bg-slate-950 px-3 py-1.5 rounded border border-slate-700 text-xs text-cyan-300">${i.remediation}</code>
+            <button onclick="navigator.clipboard.writeText('${i.remediation}')" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded text-xs text-white">Copy</button>
+          </div>
+        </div>`
+        )
+        .join("");
+    }
+  </script>
+</body>
+</html>
